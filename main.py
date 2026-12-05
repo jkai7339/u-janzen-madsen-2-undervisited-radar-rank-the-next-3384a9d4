@@ -6,9 +6,11 @@ Reads one snapshot ({"snapshot_date": ..., "games": [...]}) and writes
 {"ranked": [game ids]} with at most 10 ids, all under 25,000 total visits,
 likeliest breakout first.
 
-Input/output: the grader mounts one case at /input/<id>.in and reads the
-answer from /output/<id>.out. This program also accepts input/output paths
-as arguments (for local testing) and falls back to stdin/stdout.
+Input/output: the grader mounts one case at <input dir>/<id>.in and reads the
+answer from <output dir>/<id>.out, passing the dirs via MAKEFUN_INPUT_DIR
+and MAKEFUN_OUTPUT_DIR (on the docker driver these are /input and /output).
+This program also accepts input/output paths as arguments (for local
+testing) and falls back to stdin/stdout.
 
 Method (fitted on the 12 public practice snapshots, whose outcomes are
 known; the model is deliberately small so it transfers to fresh draws):
@@ -201,20 +203,23 @@ def rank(snapshot):
 
 
 def read_input(argv):
-    """Return (snapshot, out_path). argv paths win; then /input scan; then stdin."""
+    """Return (snapshot, out_path). argv paths win; then env/mount dirs; then stdin."""
     if len(argv) >= 2:
         with open(argv[1], "r", encoding="utf-8-sig") as fh:
             snap = json.load(fh)
         return snap, (argv[2] if len(argv) >= 3 else None)
-    in_dir = "/input"
-    if os.path.isdir(in_dir):
+    in_dir = os.environ.get("MAKEFUN_INPUT_DIR")
+    if not in_dir and os.path.isdir("/input"):
+        in_dir = "/input"
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    if in_dir and os.path.isdir(in_dir):
         names = sorted(fn for fn in os.listdir(in_dir) if fn.endswith(".in"))
         if names:
             case = names[0][:-3]
             with open(os.path.join(in_dir, names[0]), "r",
                       encoding="utf-8-sig") as fh:
                 snap = json.load(fh)
-            return snap, os.path.join("/output", case + ".out")
+            return snap, os.path.join(out_dir, case + ".out")
     snap = json.load(sys.stdin)
     return snap, None
 
